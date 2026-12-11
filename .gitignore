@@ -42,6 +42,12 @@ nbdist/
 *.xml.versionsBackup
 *.swp
 
+# P2-1 环境隔离：本地环境变量文件含真实密钥，禁止提交；模板 .env.example 保留
+.env
+.env.local
+.env.*.local
+!.env.example
+
 !*/build/*.java
 !*/build/*.html
 !*/build/*.xml

@@ -1,11 +1,20 @@
 #!/bin/sh
 # ./ry.sh start 启动 stop 停止 restart 重启 status 状态
 AppName=ruoyi-admin.jar
-
-# JVM参数
-JVM_OPTS="-Dname=$AppName  -Duser.timezone=Asia/Shanghai -Dspring.profiles.active=${PROFILE:-dev} -Xms512m -Xmx1024m -XX:MetaspaceSize=128m -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError -XX:+PrintGCDateStamps  -XX:+PrintGCDetails -XX:NewRatio=1 -XX:SurvivorRatio=30 -XX:+UseParallelGC -XX:+UseParallelOldGC"
 APP_HOME=`pwd`
-LOG_PATH=$APP_HOME/logs/$AppName.log
+
+# 可选加载环境变量：若同目录存在 .env，则导入其中变量（P2-1 环境隔离）
+# set -a 使后续赋值的变量自动导出给 java 子进程；无 .env 时行为与改造前一致
+if [ -f "$APP_HOME/.env" ]; then
+    set -a
+    . "$APP_HOME/.env"
+    set +a
+fi
+
+# JVM参数（PROFILE 可由 .env / 外部环境变量注入，默认 dev）
+JVM_OPTS="-Dname=$AppName  -Duser.timezone=Asia/Shanghai -Dspring.profiles.active=${PROFILE:-dev} -Xms512m -Xmx1024m -XX:MetaspaceSize=128m -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError -XX:+PrintGCDateStamps  -XX:+PrintGCDetails -XX:NewRatio=1 -XX:SurvivorRatio=30 -XX:+UseParallelGC -XX:+UseParallelOldGC"
+# 注意：此处改用 APP_LOG_FILE，避免与 logback.xml 读取的 LOG_PATH 环境变量同名造成歧义
+APP_LOG_FILE=$APP_HOME/logs/$AppName.log
 
 if [ "$1" = "" ];
 then

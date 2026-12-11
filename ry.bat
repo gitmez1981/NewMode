@@ -1,21 +1,30 @@
 @echo off
+chcp 65001 >nul
 
-rem jarÆ½¼¶Ä¿Â¼
+rem jarå¹³çº§ç›®å½•
 set AppName=ruoyi-admin.jar
 
-rem JVM²ÎÊı
+rem å¯é€‰åŠ è½½ç¯å¢ƒå˜é‡ï¼šè‹¥åŒç›®å½•å­˜åœ¨ .envï¼Œåˆ™é€è¡Œå¯¼å…¥ï¼ˆP2-1 ç¯å¢ƒéš”ç¦»ï¼‰
+rem .env format: KEY=VALUE (quotes optional); blank lines and # comments are skipped
+if exist .env (
+  for /f "usebackq eol=# tokens=1,* delims==" %%a in (".env") do (
+    set "%%a=%%~b"
+  )
+)
+
+rem JVMå‚æ•°ï¼ˆPROFILE å¯ç”± .env æ³¨å…¥ï¼Œé»˜è®¤ devï¼‰
 set JVM_OPTS="-Dname=%AppName%  -Duser.timezone=Asia/Shanghai -Xms512m -Xmx1024m -XX:MetaspaceSize=128m -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError -XX:+PrintGCDateStamps  -XX:+PrintGCDetails -XX:NewRatio=1 -XX:SurvivorRatio=30 -XX:+UseParallelGC -XX:+UseParallelOldGC"
 
 
 ECHO.
-	ECHO.  [1] Æô¶¯%AppName%
-	ECHO.  [2] ¹Ø±Õ%AppName%
-	ECHO.  [3] ÖØÆô%AppName%
-	ECHO.  [4] Æô¶¯×´Ì¬ %AppName%
-	ECHO.  [5] ÍË ³ö
+	ECHO.  [1] å¯åŠ¨%AppName%
+	ECHO.  [2] å…³é—­%AppName%
+	ECHO.  [3] é‡å¯%AppName%
+	ECHO.  [4] å¯åŠ¨çŠ¶æ€ %AppName%
+	ECHO.  [5] é€€ å‡º
 ECHO.
 
-ECHO.ÇëÊäÈëÑ¡ÔñÏîÄ¿µÄĞòºÅ:
+ECHO.è¯·è¾“å…¥é€‰æ‹©é¡¹ç›®çš„åºå·:
 set /p ID=
 	IF "%id%"=="1" GOTO start
 	IF "%id%"=="2" GOTO stop
@@ -37,11 +46,11 @@ rem runtime profile: dev (default) or prod, override with the PROFILE env var
 if "%PROFILE%"=="" set PROFILE=dev
 start javaw %JVM_OPTS% -Dspring.profiles.active=%PROFILE% -jar %AppName%
 
-echo  starting¡­¡­
+echo  startingâ€¦â€¦
 echo  Start %AppName% success...
 goto:eof
 
-rem º¯ÊıstopÍ¨¹ıjpsÃüÁî²éÕÒpid²¢½áÊø½ø³Ì
+rem å‡½æ•°stopé€šè¿‡jpså‘½ä»¤æŸ¥æ‰¾pidå¹¶ç»“æŸè¿›ç¨‹
 :stop
 	for /f "usebackq tokens=1-2" %%a in (`jps -l ^| findstr %AppName%`) do (
 		set pid=%%a
@@ -50,7 +59,7 @@ rem º¯ÊıstopÍ¨¹ıjpsÃüÁî²éÕÒpid²¢½áÊø½ø³Ì
 	if not defined pid (echo process %AppName% does not exists) else (
 		echo prepare to kill %image_name%
 		echo start kill %pid% ...
-		rem ¸ù¾İ½ø³ÌID£¬kill½ø³Ì
+		rem æ ¹æ®è¿›ç¨‹IDï¼Œkillè¿›ç¨‹
 		taskkill /f /pid %pid%
 	)
 goto:eof
