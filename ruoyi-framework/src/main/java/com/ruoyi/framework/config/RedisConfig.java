@@ -1,7 +1,10 @@
 package com.ruoyi.framework.config;
 
-import org.springframework.cache.annotation.CachingConfigurerSupport;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.interceptor.CacheResolver;
+import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -14,11 +17,40 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
  * 
  * @author ruoyi
  */
-@SuppressWarnings("deprecation")
 @Configuration
 @EnableCaching
-public class RedisConfig extends CachingConfigurerSupport
+public class RedisConfig implements CachingConfigurer
 {
+    /**
+     * 缓存管理器交由 Spring Boot 自动配置（RedisCacheManager）。
+     * 返回 null 与原 CachingConfigurerSupport 的默认行为完全一致。
+     */
+    @Override
+    public CacheManager cacheManager()
+    {
+        return null;
+    }
+
+    /**
+     * 缓存键生成器交由 Spring Boot 自动配置。
+     * 返回 null 与原 CachingConfigurerSupport 的默认行为完全一致。
+     */
+    @Override
+    public KeyGenerator keyGenerator()
+    {
+        return null;
+    }
+
+    /**
+     * 缓存解析器交由 Spring Boot 自动配置。
+     * 返回 null 与原 CachingConfigurerSupport 的默认行为完全一致。
+     */
+    @Override
+    public CacheResolver cacheResolver()
+    {
+        return null;
+    }
+
     @Bean
     @SuppressWarnings(value = { "unchecked", "rawtypes" })
     public RedisTemplate<Object, Object> redisTemplate(RedisConnectionFactory connectionFactory)

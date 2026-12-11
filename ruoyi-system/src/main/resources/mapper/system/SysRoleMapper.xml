@@ -30,6 +30,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	        left join sys_dept d on u.dept_id = d.dept_id
     </sql>
     
+	<!-- 数据范围过滤：条件由 DataScopeAspect 结构化下发，SQL 中只出现静态标识符，取值一律 #{} 预编译绑定 -->
+	<sql id="dataScopeFilter">
+		<if test="params.dataScope != null and params.dataScope.size() > 0">
+			AND (
+			<foreach collection="params.dataScope" item="ds" separator=" OR ">
+				<choose>
+					<when test="ds.type == 'all'">1 = 1</when>
+					<when test="ds.type == 'none'">d.dept_id = 0</when>
+					<when test="ds.type == 'custom' and ds.roleIds != null and ds.roleIds.size() > 0">
+						d.dept_id IN (SELECT dept_id FROM sys_role_dept WHERE role_id IN
+						<foreach collection="ds.roleIds" item="rid" open="(" separator="," close=")">#{rid}</foreach>)
+					</when>
+					<when test="ds.type == 'dept'">d.dept_id = #{ds.deptId}</when>
+					<when test="ds.type == 'deptAndChild'">d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{ds.deptId} or find_in_set(#{ds.deptId}, ancestors))</when>
+					<when test="ds.type == 'self'">u.user_id = #{ds.userId}</when>
+					<otherwise>d.dept_id = 0</otherwise>
+				</choose>
+			</foreach>
+			)
+		</if>
+	</sql>
+
     <select id="selectRoleList" parameterType="SysRole" resultMap="SysRoleResult">
 		<include refid="selectRoleVo"/>
 		where r.del_flag = '0'
@@ -52,7 +74,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			and date_format(r.create_time,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')
 		</if>
 		<!-- 数据范围过滤 -->
-		${params.dataScope}
+		<include refid="dataScopeFilter"/>
 		order by r.role_sort
 	</select>
     

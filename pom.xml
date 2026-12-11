@@ -23,10 +23,11 @@
         <yauaa.version>8.1.0</yauaa.version>
         <kaptcha.version>2.3.3</kaptcha.version>
         <pagehelper.boot.version>2.1.1</pagehelper.boot.version>
+        <pagehelper.version>6.1.1</pagehelper.version>
         <fastjson.version>2.0.61</fastjson.version>
         <oshi.version>6.10.0</oshi.version>
         <commons.io.version>2.21.0</commons.io.version>
-        <poi.version>4.1.2</poi.version>
+        <poi.version>5.2.5</poi.version>
         <velocity.version>2.3</velocity.version>
         <jwt.version>0.12.6</jwt.version>
         <springdoc.version>3.0.2</springdoc.version>
@@ -66,6 +67,18 @@
                 <version>${pagehelper.boot.version}</version>
             </dependency>
 
+            <!-- pagehelper 核心包，显式锁定版本。
+                 说明：pagehelper-spring-boot-starter 暂无官方 Spring Boot 4 版本，
+                 当前 2.1.1 所引用的类型（MybatisAutoConfiguration、EnableConfigurationProperties、
+                 AutoConfigureAfter、ConditionalOnBean 等）已逐一核实在 Spring Boot 4.0.3 /
+                 mybatis-spring-boot-autoconfigure 4.0.1 的产物中存在，可正常解析。
+                 升级 Boot / MyBatis 时必须重新核对这一组类。 -->
+            <dependency>
+                <groupId>com.github.pagehelper</groupId>
+                <artifactId>pagehelper</artifactId>
+                <version>${pagehelper.version}</version>
+            </dependency>
+
             <dependency>
                 <groupId>org.mybatis.spring.boot</groupId>
                 <artifactId>mybatis-spring-boot-starter</artifactId>
@@ -97,6 +110,12 @@
             <dependency>
                 <groupId>org.apache.poi</groupId>
                 <artifactId>poi-ooxml</artifactId>
+                <version>${poi.version}</version>
+            </dependency>
+            <!-- ooxml schema：POI 5.x 用 poi-ooxml-lite 取代了 4.x 的 poi-ooxml-schemas -->
+            <dependency>
+                <groupId>org.apache.poi</groupId>
+                <artifactId>poi-ooxml-lite</artifactId>
                 <version>${poi.version}</version>
             </dependency>
 

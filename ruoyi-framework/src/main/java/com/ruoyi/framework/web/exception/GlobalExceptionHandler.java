@@ -14,8 +14,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import com.ruoyi.common.constant.HttpStatus;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.text.Convert;
+import com.ruoyi.common.exception.base.BaseException;
 import com.ruoyi.common.exception.DemoModeException;
+import com.ruoyi.common.exception.GlobalException;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.exception.UtilException;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.html.EscapeUtil;
 import com.ruoyi.common.utils.uuid.IdUtils;
@@ -77,6 +80,33 @@ public class GlobalExceptionHandler
         Integer code = e.getCode();
         AjaxResult ajax = StringUtils.isNotNull(code) ? AjaxResult.error(code, e.getMessage())
                 : AjaxResult.error(e.getMessage());
+        ajax.put(TRACE_ID_TAG, traceId);
+        return ajax;
+    }
+
+    /**
+     * 用户可见的业务提示类异常
+     *
+     * <p>这三类异常的文案均由开发人员编写，属于要展示给用户的提示，允许原样返回：</p>
+     * <ul>
+     *   <li>{@link BaseException} —— UserException 家族（验证码错误/已失效、用户不存在、
+     *       密码错误、密码重试超限、IP 黑名单）与 FileException 家族（文件大小/名称超限）</li>
+     *   <li>{@link UtilException} —— 工具类校验提示（参数不合规、Excel 标题行为空等）</li>
+     *   <li>{@link GlobalException} —— 全局异常，其 message 为用户提示、detailMessage 为内部明细</li>
+     * </ul>
+     *
+     * <p>注意：这些异常都不属于 ServiceException 体系，若不在此处单独处理，
+     * 会落到下面的 RuntimeException 兜底分支而被统一替换成「系统异常」，
+     * 导致用户看不到「验证码错误」「密码错误」这类关键提示。</p>
+     */
+    @ExceptionHandler({ BaseException.class, UtilException.class, GlobalException.class })
+    public AjaxResult handleUserVisibleException(RuntimeException e, HttpServletRequest request)
+    {
+        String requestURI = request.getRequestURI();
+        String traceId = IdUtils.fastSimpleUUID();
+        log.error("请求地址'{}',业务提示异常, traceId={}", requestURI, traceId, e);
+        String message = StringUtils.isNotEmpty(e.getMessage()) ? e.getMessage() : SYSTEM_ERROR_MSG;
+        AjaxResult ajax = AjaxResult.error(message);
         ajax.put(TRACE_ID_TAG, traceId);
         return ajax;
     }

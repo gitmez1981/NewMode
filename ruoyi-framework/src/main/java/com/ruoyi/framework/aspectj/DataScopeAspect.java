@@ -1,6 +1,7 @@
 package com.ruoyi.framework.aspectj;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.aspectj.lang.JoinPoint;
@@ -13,6 +14,7 @@ import com.ruoyi.common.constant.UserConstants;
 import com.ruoyi.common.core.domain.BaseEntity;
 import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.common.core.domain.model.DataScopeCondition;
 import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.utils.SecurityUtils;
@@ -21,6 +23,10 @@ import com.ruoyi.framework.security.context.PermissionContextHolder;
 
 /**
  * 数据过滤处理
+ *
+ * <p>本切面只负责产出「结构化的数据权限条件」（条件类型 + 条件值），不再拼接任何 SQL 字符串。
+ * SQL 语句由 Mapper XML 以静态标识符拼装，取值统一走 {@code #{}} 预编译绑定，
+ * 因此数据权限过滤不存在 SQL 注入面。</p>
  *
  * @author ruoyi
  */
@@ -35,8 +41,8 @@ public class DataScopeAspect
 
     /**
      * 拼接进 SQL 的表名/字段名白名单：仅允许字母、数字、下划线，且不以数字开头。
-     * 数据权限片段最终以 ${} 形式拼接到 SQL 中（见 SysUserMapper.xml 等），
-     * 因此别名与字段名必须先经过白名单校验，杜绝标识符注入。
+     * 别名与字段名最终由 Mapper XML 中的静态标识符决定，切面侧仅做配置合法性校验，
+     * 一旦被篡改立即失败，杜绝标识符注入。
      */
     private static final Pattern SQL_IDENTIFIER_PATTERN = Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_]{0,31}$");
 
@@ -66,6 +72,8 @@ public class DataScopeAspect
     /**
      * 数据范围过滤
      *
+     * <p>产出结构化条件列表，交由 Mapper XML 渲染为带预编译参数的 SQL。</p>
+     *
      * @param joinPoint 切点
      * @param user 用户
      * @param deptAlias 部门别名
@@ -74,26 +82,27 @@ public class DataScopeAspect
      */
     public static void dataScopeFilter(JoinPoint joinPoint, SysUser user, String userAlias, String deptAlias, String userField, String deptField, String permission)
     {
-        // 拼接前先校验标识符，确保 ${params.dataScope} 的内容是安全的
+        // 别名/字段名仅用于配置校验，SQL 片段不再由本方法拼装
         validateSqlIdentifier(userAlias, "userAlias");
         validateSqlIdentifier(deptAlias, "deptAlias");
         validateSqlIdentifier(userField, "userField");
         validateSqlIdentifier(deptField, "deptField");
 
-        StringBuilder sqlString = new StringBuilder();
-        List<String> conditions = new ArrayList<String>();
-        List<String> scopeCustomIds = new ArrayList<String>();
+        List<DataScopeCondition> conditions = new ArrayList<DataScopeCondition>();
+        // 已处理过的数据权限类型（同一类型只处理一次，与原实现语义保持一致）
+        List<String> handledScopes = new ArrayList<String>();
+        List<Long> scopeCustomIds = new ArrayList<Long>();
         user.getRoles().forEach(role -> {
             if (Constants.Dept.DATA_SCOPE_CUSTOM.equals(role.getDataScope()) && StringUtils.equals(role.getStatus(), UserConstants.ROLE_NORMAL) && (StringUtils.isEmpty(permission) || StringUtils.containsAny(role.getPermissions(), Convert.toStrArray(permission))))
             {
-                scopeCustomIds.add(Convert.toStr(role.getRoleId()));
+                scopeCustomIds.add(role.getRoleId());
             }
         });
 
         for (SysRole role : user.getRoles())
         {
             String dataScope = role.getDataScope();
-            if (conditions.contains(dataScope) || StringUtils.equals(role.getStatus(), UserConstants.ROLE_DISABLE))
+            if (handledScopes.contains(dataScope) || StringUtils.equals(role.getStatus(), UserConstants.ROLE_DISABLE))
             {
                 continue;
             }
@@ -101,61 +110,72 @@ public class DataScopeAspect
             {
                 continue;
             }
+            DataScopeCondition condition;
             if (Constants.Dept.DATA_SCOPE_ALL.equals(dataScope))
             {
-                sqlString = new StringBuilder();
-                conditions.add(dataScope);
+                // 全部数据权限：丢弃其余条件，不做任何过滤
+                conditions.clear();
+                conditions.add(DataScopeCondition.all());
+                handledScopes.add(dataScope);
                 break;
             }
             else if (Constants.Dept.DATA_SCOPE_CUSTOM.equals(dataScope))
             {
-                if (scopeCustomIds.size() > 1)
+                // 自定义数据权限：多个角色合并为一次 IN 查询（剔除空值，避免绑定 null）
+                List<Long> roleIds = scopeCustomIds.size() > 1 ? scopeCustomIds : Collections.singletonList(role.getRoleId());
+                List<Long> validRoleIds = new ArrayList<Long>();
+                for (Long roleId : roleIds)
                 {
-                    // 多个自定数据权限使用in查询，避免多次拼接。
-                    sqlString.append(StringUtils.format(" OR {}.{} IN ( SELECT dept_id FROM sys_role_dept WHERE role_id in ({}) ) ", deptAlias, deptField, String.join(",", scopeCustomIds)));
+                    if (roleId != null)
+                    {
+                        validRoleIds.add(roleId);
+                    }
                 }
-                else
-                {
-                    sqlString.append(StringUtils.format(" OR {}.{} IN ( SELECT dept_id FROM sys_role_dept WHERE role_id = {} ) ", deptAlias, deptField, role.getRoleId()));
-                }
+                condition = validRoleIds.isEmpty() ? DataScopeCondition.none() : DataScopeCondition.custom(validRoleIds);
+                conditions.add(condition);
             }
             else if (Constants.Dept.DATA_SCOPE_DEPT.equals(dataScope))
             {
-                sqlString.append(StringUtils.format(" OR {}.{} = {} ", deptAlias, deptField, user.getDeptId()));
+                // 部门ID为空时按不匹配任何数据处理，避免绑定 null 值
+                condition = user.getDeptId() == null ? DataScopeCondition.none() : DataScopeCondition.dept(user.getDeptId());
+                conditions.add(condition);
             }
             else if (Constants.Dept.DATA_SCOPE_DEPT_AND_CHILD.equals(dataScope))
             {
-                sqlString.append(StringUtils.format(" OR {}.{} IN ( SELECT dept_id FROM sys_dept WHERE dept_id = {} or find_in_set( {} , ancestors ) )", deptAlias, deptField, user.getDeptId(), user.getDeptId()));
+                condition = user.getDeptId() == null ? DataScopeCondition.none() : DataScopeCondition.deptAndChild(user.getDeptId());
+                conditions.add(condition);
             }
             else if (Constants.Dept.DATA_SCOPE_SELF.equals(dataScope))
             {
-                if (StringUtils.isNotBlank(userAlias))
+                if (StringUtils.isNotBlank(userAlias) && user.getUserId() != null)
                 {
-                    sqlString.append(StringUtils.format(" OR {}.{} = {} ", userAlias, userField, user.getUserId()));
+                    conditions.add(DataScopeCondition.self(user.getUserId()));
                 }
                 else
                 {
-                    // 数据权限为仅本人且没有userAlias别名不查询任何数据
-                    sqlString.append(StringUtils.format(" OR {}.{} = 0 ", deptAlias, deptField));
+                    // 数据权限为仅本人且查询未包含用户表，不查询任何数据
+                    conditions.add(DataScopeCondition.none());
                 }
             }
-            conditions.add(dataScope);
-        }
-
-        // 角色都不包含传递过来的权限字符，这个时候sqlString也会为空，所以要限制一下,不查询任何数据
-        if (StringUtils.isEmpty(conditions))
-        {
-            sqlString.append(StringUtils.format(" OR {}.{} = 0 ", deptAlias, deptField));
-        }
-
-        if (StringUtils.isNotBlank(sqlString.toString()))
-        {
-            Object params = joinPoint.getArgs()[0];
-            if (StringUtils.isNotNull(params) && params instanceof BaseEntity)
+            else
             {
-                BaseEntity baseEntity = (BaseEntity) params;
-                baseEntity.getParams().put(DATA_SCOPE, " AND (" + sqlString.substring(4) + ")");
+                // 未知的数据权限类型：按不匹配任何数据处理（失败即关闭，避免越权）
+                conditions.add(DataScopeCondition.none());
             }
+            handledScopes.add(dataScope);
+        }
+
+        // 角色都不包含传递过来的权限字符，这个时候条件列表也会为空，所以要限制一下,不查询任何数据
+        if (conditions.isEmpty())
+        {
+            conditions.add(DataScopeCondition.none());
+        }
+
+        Object params = joinPoint.getArgs()[0];
+        if (StringUtils.isNotNull(params) && params instanceof BaseEntity)
+        {
+            BaseEntity baseEntity = (BaseEntity) params;
+            baseEntity.getParams().put(DATA_SCOPE, conditions);
         }
     }
 
@@ -168,7 +188,7 @@ public class DataScopeAspect
         if (StringUtils.isNotNull(params) && params instanceof BaseEntity)
         {
             BaseEntity baseEntity = (BaseEntity) params;
-            baseEntity.getParams().put(DATA_SCOPE, "");
+            baseEntity.getParams().put(DATA_SCOPE, new ArrayList<DataScopeCondition>());
         }
     }
 
