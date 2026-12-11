@@ -98,6 +98,14 @@ token:
   # 生产环境必须通过 TOKEN_SECRET 注入，见 application-prod.yml
   secret: ${TOKEN_SECRET:Dmp2CuE5r7eVKpuBhdc3iYWLa9pYz2oCbd1TIRcHGj8=}
 
+# 安全配置（开发环境：本地来源白名单，关闭 HSTS，CSP 报告模式）
+security:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost,http://localhost:80,http://localhost:8080,http://127.0.0.1,http://127.0.0.1:80,http://127.0.0.1:8080}
+  headers:
+    hsts-enabled: false
+    csp-mode: report-only
+
 # Springdoc配置（开发环境开启接口文档）
 springdoc:
   api-docs:

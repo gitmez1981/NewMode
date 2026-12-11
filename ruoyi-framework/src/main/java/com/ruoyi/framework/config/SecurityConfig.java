@@ -12,9 +12,10 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.authentication.logout.LogoutFilter;
-import org.springframework.web.filter.CorsFilter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.web.cors.CorsConfigurationSource;
 import com.ruoyi.framework.config.properties.PermitAllUrlProperties;
+import com.ruoyi.framework.config.properties.SecurityProperties;
 import com.ruoyi.framework.security.filter.JwtAuthenticationTokenFilter;
 import com.ruoyi.framework.security.handle.AuthenticationEntryPointImpl;
 import com.ruoyi.framework.security.handle.LogoutSuccessHandlerImpl;
@@ -47,16 +48,22 @@ public class SecurityConfig
     private JwtAuthenticationTokenFilter authenticationTokenFilter;
     
     /**
-     * 跨域过滤器
-     */
-    @Autowired
-    private CorsFilter corsFilter;
-
-    /**
      * 允许匿名访问的地址
      */
     @Autowired
     private PermitAllUrlProperties permitAllUrl;
+
+    /**
+     * 安全配置属性（安全响应头）
+     */
+    @Autowired
+    private SecurityProperties securityProperties;
+
+    /**
+     * 跨域配置源（单一注册点）
+     */
+    @Autowired
+    private CorsConfigurationSource corsConfigurationSource;
 
 	/**
 	 * 身份验证实现
@@ -88,10 +95,41 @@ public class SecurityConfig
         return httpSecurity
             // CSRF禁用，因为不使用session
             .csrf(csrf -> csrf.disable())
-            // 禁用HTTP响应标头
+            // 安全响应头基线：保留原缓存控制与 frameOptions，补充标准安全头
             .headers((headersCustomizer) -> {
                 headersCustomizer.cacheControl(cache -> cache.disable()).frameOptions(options -> options.sameOrigin());
+                SecurityProperties.Headers headers = securityProperties.getHeaders();
+                // 抑制 MIME 嗅探
+                headersCustomizer.addHeaderWriter(new StaticHeadersWriter("X-Content-Type-Options", "nosniff"));
+                // 跨站跳转时不携带完整 Referrer
+                headersCustomizer.addHeaderWriter(new StaticHeadersWriter("Referrer-Policy", "strict-origin-when-cross-origin"));
+                // 默认关闭敏感浏览器特性，按需再显式放开
+                headersCustomizer.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", "camera=(), microphone=(), geolocation=()"));
+                // 现代浏览器已废弃 XSS Auditor，显式关闭以避免引入旧版漏洞
+                headersCustomizer.addHeaderWriter(new StaticHeadersWriter("X-XSS-Protection", "0"));
+                // HSTS 仅在生产且确认全链路 HTTPS 后开启，避免 HTTP 环境被强制跳转
+                if (headers.isHstsEnabled())
+                {
+                    String hsts = "max-age=" + headers.getHstsMaxAge();
+                    if (headers.isHstsIncludeSubDomains())
+                    {
+                        hsts += "; includeSubDomains";
+                    }
+                    headersCustomizer.addHeaderWriter(new StaticHeadersWriter("Strict-Transport-Security", hsts));
+                }
+                // CSP 先以报告模式运行，收集违规报告后再切强制模式；富文本走白名单净化，不放宽全局策略
+                String cspMode = headers.getCspMode();
+                if ("report-only".equalsIgnoreCase(cspMode))
+                {
+                    headersCustomizer.addHeaderWriter(new StaticHeadersWriter("Content-Security-Policy-Report-Only", headers.getCspPolicy()));
+                }
+                else if ("enforce".equalsIgnoreCase(cspMode))
+                {
+                    headersCustomizer.addHeaderWriter(new StaticHeadersWriter("Content-Security-Policy", headers.getCspPolicy()));
+                }
             })
+            // 跨域配置由 http.cors() 单一注册，避免同一 CorsFilter 被 addFilterBefore 重复挂载
+            .cors(cors -> cors.configurationSource(corsConfigurationSource))
             // 认证失败处理类
             .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
             // 基于token，所以不需要session
@@ -111,9 +149,6 @@ public class SecurityConfig
             .logout(logout -> logout.logoutUrl("/logout").logoutSuccessHandler(logoutSuccessHandler))
             // 添加JWT filter
             .addFilterBefore(authenticationTokenFilter, UsernamePasswordAuthenticationFilter.class)
-            // 添加CORS filter
-            .addFilterBefore(corsFilter, JwtAuthenticationTokenFilter.class)
-            .addFilterBefore(corsFilter, LogoutFilter.class)
             .build();
     }
 

@@ -1,6 +1,7 @@
 package com.ruoyi.framework.web.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
@@ -17,6 +18,8 @@ import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.exception.base.BaseException;
 import com.ruoyi.common.exception.DemoModeException;
 import com.ruoyi.common.exception.GlobalException;
+import com.ruoyi.common.exception.IdempotentException;
+import com.ruoyi.common.exception.RateLimitExceedException;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.exception.UtilException;
 import com.ruoyi.common.utils.StringUtils;
@@ -82,6 +85,38 @@ public class GlobalExceptionHandler
                 : AjaxResult.error(e.getMessage());
         ajax.put(TRACE_ID_TAG, traceId);
         return ajax;
+    }
+
+    /**
+     * 限流命中异常
+     *
+     * <p>映射为 HTTP 429 并写入 Retry-After（秒），前端可按该值退避重试。
+     * 保留中文提示，避免用户只看到「系统异常」。</p>
+     */
+    @ExceptionHandler(RateLimitExceedException.class)
+    public AjaxResult handleRateLimitExceedException(RateLimitExceedException e, HttpServletRequest request,
+            HttpServletResponse response)
+    {
+        String requestURI = request.getRequestURI();
+        log.warn("请求地址'{}',限流命中,重试等待{}秒:{}", requestURI, e.getRetryAfter(), e.getMessage());
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS);
+        response.setHeader("Retry-After", String.valueOf(e.getRetryAfter()));
+        return AjaxResult.error(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+    }
+
+    /**
+     * 幂等冲突异常
+     *
+     * <p>同一幂等键重复提交映射为 HTTP 409，表示资源状态冲突而非系统错误。</p>
+     */
+    @ExceptionHandler(IdempotentException.class)
+    public AjaxResult handleIdempotentException(IdempotentException e, HttpServletRequest request,
+            HttpServletResponse response)
+    {
+        String requestURI = request.getRequestURI();
+        log.warn("请求地址'{}',幂等冲突:{}", requestURI, e.getMessage());
+        response.setStatus(HttpStatus.CONFLICT);
+        return AjaxResult.error(HttpStatus.CONFLICT, e.getMessage());
     }
 
     /**

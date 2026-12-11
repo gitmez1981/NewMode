@@ -38,6 +38,11 @@ public class CacheConstants
     public static final String RATE_LIMIT_KEY = "rate_limit:";
 
     /**
+     * 幂等占位 redis key（只存状态码与业务单号，不存敏感字段）
+     */
+    public static final String IDEMPOTENT_KEY = "idempotent:";
+
+    /**
      * 登录账户密码错误次数 redis key
      */
     public static final String PWD_ERR_CNT_KEY = "pwd_err_cnt:";

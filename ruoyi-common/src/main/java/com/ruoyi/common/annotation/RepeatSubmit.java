@@ -20,9 +20,10 @@ import java.lang.annotation.Target;
 public @interface RepeatSubmit
 {
     /**
-     * 间隔时间(ms)，小于此时间视为重复提交
+     * 间隔时间(ms)，小于此时间视为重复提交。
+     * 收紧到 2 秒，仅用于前端连点防护；业务幂等请使用 {@code @Idempotent} + 幂等键。
      */
-    public int interval() default 5000;
+    public int interval() default 2000;
 
     /**
      * 提示消息

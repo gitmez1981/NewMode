@@ -130,3 +130,26 @@ xss:
   excludes: /system/notice
   # 匹配链接
   urlPatterns: /system/*,/monitor/*,/tool/*
+
+# 安全配置（CORS 与安全响应头；环境差异值见 application-dev.yml / application-prod.yml）
+security:
+  cors:
+    # 允许来源白名单，多个用逗号分隔；生产禁止留空或通配符
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+    # 允许请求头
+    allowed-headers: Authorization,Content-Type,X-Requested-With,Accept,Origin,Access-Control-Request-Method,Access-Control-Request-Headers
+    # 允许请求方法
+    allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+    # JWT Header 模式保持 false；若改为 Cookie 承载 Token 需显式白名单并评估 CSRF
+    allow-credentials: false
+    # 显式暴露的响应头（文件下载读取文件名）
+    exposed-headers: Content-Disposition
+    # 预检请求缓存时间（秒）
+    max-age: 1800
+  headers:
+    # HSTS 仅在全链路 HTTPS 环境开启
+    hsts-enabled: false
+    hsts-max-age: 31536000
+    hsts-include-sub-domains: true
+    # CSP 模式：off / report-only / enforce
+    csp-mode: report-only
