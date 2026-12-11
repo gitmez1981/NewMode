@@ -18,16 +18,27 @@ import com.ruoyi.common.exception.DemoModeException;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.html.EscapeUtil;
+import com.ruoyi.common.utils.uuid.IdUtils;
 
 /**
  * 全局异常处理器
- * 
+ *
+ * <p>安全约定：系统级异常（RuntimeException / Exception）的原始信息
+ * （SQL 片段、表名列名、类名、内部路径等）一律只写入服务端日志，
+ * 响应体仅返回通用提示与追踪号（traceId），便于用户反馈后定位日志。</p>
+ *
  * @author ruoyi
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler
 {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /** 系统异常的统一提示语，不包含任何内部细节 */
+    private static final String SYSTEM_ERROR_MSG = "系统异常，请联系管理员";
+
+    /** 响应体中追踪号的字段名 */
+    private static final String TRACE_ID_TAG = "traceId";
 
     /**
      * 权限校验异常
@@ -54,13 +65,20 @@ public class GlobalExceptionHandler
 
     /**
      * 业务异常
+     *
+     * <p>业务异常文案由开发人员编写，本身不包含内部细节，允许原样返回给前端。</p>
      */
     @ExceptionHandler(ServiceException.class)
     public AjaxResult handleServiceException(ServiceException e, HttpServletRequest request)
     {
-        log.error(e.getMessage(), e);
+        String requestURI = request.getRequestURI();
+        String traceId = IdUtils.fastSimpleUUID();
+        log.error("请求地址'{}',业务异常, traceId={}", requestURI, traceId, e);
         Integer code = e.getCode();
-        return StringUtils.isNotNull(code) ? AjaxResult.error(code, e.getMessage()) : AjaxResult.error(e.getMessage());
+        AjaxResult ajax = StringUtils.isNotNull(code) ? AjaxResult.error(code, e.getMessage())
+                : AjaxResult.error(e.getMessage());
+        ajax.put(TRACE_ID_TAG, traceId);
+        return ajax;
     }
 
     /**
@@ -78,7 +96,8 @@ public class GlobalExceptionHandler
      * 请求参数类型不匹配
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public AjaxResult handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException e, HttpServletRequest request)
+    public AjaxResult handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException e,
+            HttpServletRequest request)
     {
         String requestURI = request.getRequestURI();
         String value = Convert.toStr(e.getValue());
@@ -87,29 +106,36 @@ public class GlobalExceptionHandler
             value = EscapeUtil.clean(value);
         }
         log.error("请求参数类型不匹配'{}',发生系统异常.", requestURI, e);
-        return AjaxResult.error(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), e.getRequiredType().getName(), value));
+        return AjaxResult.error(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(),
+                e.getRequiredType().getName(), value));
     }
 
     /**
      * 拦截未知的运行时异常
+     *
+     * <p>不回显原始异常信息，仅返回通用提示与追踪号。</p>
      */
     @ExceptionHandler(RuntimeException.class)
     public AjaxResult handleRuntimeException(RuntimeException e, HttpServletRequest request)
     {
         String requestURI = request.getRequestURI();
-        log.error("请求地址'{}',发生未知异常.", requestURI, e);
-        return AjaxResult.error(e.getMessage());
+        String traceId = IdUtils.fastSimpleUUID();
+        log.error("请求地址'{}',发生未知异常, traceId={}", requestURI, traceId, e);
+        return systemError(traceId);
     }
 
     /**
      * 系统异常
+     *
+     * <p>不回显原始异常信息，仅返回通用提示与追踪号。</p>
      */
     @ExceptionHandler(Exception.class)
     public AjaxResult handleException(Exception e, HttpServletRequest request)
     {
         String requestURI = request.getRequestURI();
-        log.error("请求地址'{}',发生系统异常.", requestURI, e);
-        return AjaxResult.error(e.getMessage());
+        String traceId = IdUtils.fastSimpleUUID();
+        log.error("请求地址'{}',发生系统异常, traceId={}", requestURI, traceId, e);
+        return systemError(traceId);
     }
 
     /**
@@ -141,5 +167,18 @@ public class GlobalExceptionHandler
     public AjaxResult handleDemoModeException(DemoModeException e)
     {
         return AjaxResult.error("演示模式，不允许操作");
+    }
+
+    /**
+     * 构造系统异常响应
+     *
+     * @param traceId 追踪号，用于在服务端日志中定位原始异常
+     * @return 响应结果
+     */
+    private AjaxResult systemError(String traceId)
+    {
+        AjaxResult ajax = AjaxResult.error(String.format("%s（追踪号：%s）", SYSTEM_ERROR_MSG, traceId));
+        ajax.put(TRACE_ID_TAG, traceId);
+        return ajax;
     }
 }

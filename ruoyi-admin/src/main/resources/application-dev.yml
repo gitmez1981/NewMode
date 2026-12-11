@@ -89,12 +89,14 @@ spring:
           merge-sql: true
         wall:
           config:
-            multi-statement-allow: true
+            # 关闭多语句执行，防堆叠查询注入
+            multi-statement-allow: false
 
 # token配置
 token:
-  # 令牌密钥（仅供开发环境使用，生产环境必须通过 TOKEN_SECRET 注入，见 application-prod.yml）
-  secret: ${TOKEN_SECRET:abcdefghijklmnopqrstuvwxyz}
+  # 令牌密钥（仅供开发环境使用；Base64 编码，解码后须 >= 32 字节）
+  # 生产环境必须通过 TOKEN_SECRET 注入，见 application-prod.yml
+  secret: ${TOKEN_SECRET:Dmp2CuE5r7eVKpuBhdc3iYWLa9pYz2oCbd1TIRcHGj8=}
 
 # Springdoc配置（开发环境开启接口文档）
 springdoc:

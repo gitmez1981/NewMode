@@ -2,6 +2,7 @@ package com.ruoyi.framework.aspectj;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
@@ -31,6 +32,13 @@ public class DataScopeAspect
      * 数据权限过滤关键字
      */
     public static final String DATA_SCOPE = "dataScope";
+
+    /**
+     * 拼接进 SQL 的表名/字段名白名单：仅允许字母、数字、下划线，且不以数字开头。
+     * 数据权限片段最终以 ${} 形式拼接到 SQL 中（见 SysUserMapper.xml 等），
+     * 因此别名与字段名必须先经过白名单校验，杜绝标识符注入。
+     */
+    private static final Pattern SQL_IDENTIFIER_PATTERN = Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_]{0,31}$");
 
     @Before("@annotation(controllerDataScope)")
     public void doBefore(JoinPoint point, DataScope controllerDataScope) throws Throwable
@@ -66,6 +74,12 @@ public class DataScopeAspect
      */
     public static void dataScopeFilter(JoinPoint joinPoint, SysUser user, String userAlias, String deptAlias, String userField, String deptField, String permission)
     {
+        // 拼接前先校验标识符，确保 ${params.dataScope} 的内容是安全的
+        validateSqlIdentifier(userAlias, "userAlias");
+        validateSqlIdentifier(deptAlias, "deptAlias");
+        validateSqlIdentifier(userField, "userField");
+        validateSqlIdentifier(deptField, "deptField");
+
         StringBuilder sqlString = new StringBuilder();
         List<String> conditions = new ArrayList<String>();
         List<String> scopeCustomIds = new ArrayList<String>();
@@ -155,6 +169,20 @@ public class DataScopeAspect
         {
             BaseEntity baseEntity = (BaseEntity) params;
             baseEntity.getParams().put(DATA_SCOPE, "");
+        }
+    }
+
+    /**
+     * 校验将被拼接进 SQL 的表别名 / 字段名
+     *
+     * @param value 标识符
+     * @param name  标识符名称（用于报错定位）
+     */
+    private static void validateSqlIdentifier(String value, String name)
+    {
+        if (StringUtils.isNotEmpty(value) && !SQL_IDENTIFIER_PATTERN.matcher(value).matches())
+        {
+            throw new IllegalArgumentException("数据权限参数[" + name + "]不合法：" + value);
         }
     }
 }

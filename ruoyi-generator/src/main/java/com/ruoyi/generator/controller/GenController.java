@@ -30,7 +30,6 @@ import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.core.text.Convert;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.SecurityUtils;
-import com.ruoyi.common.utils.sql.SqlUtil;
 import com.ruoyi.generator.config.GenConfig;
 import com.ruoyi.generator.domain.GenTable;
 import com.ruoyi.generator.domain.GenTableColumn;
@@ -132,20 +131,27 @@ public class GenController extends BaseController
     {
         try
         {
-            SqlUtil.filterKeyword(sql);
             List<SQLStatement> sqlStatements = SQLUtils.parseStatements(sql, DbType.mysql);
             List<String> tableNames = new ArrayList<>();
             for (SQLStatement sqlStatement : sqlStatements)
             {
-                if (sqlStatement instanceof MySqlCreateTableStatement)
+                // 结构化校验：只允许 CREATE TABLE，出现任何其它类型的语句一律拒绝。
+                // 原先依赖关键字黑名单（SqlUtil.filterKeyword）可被编码/注释变体绕过，
+                // 且对合法 DDL 存在误伤，已废弃。
+                if (!(sqlStatement instanceof MySqlCreateTableStatement))
                 {
-                    MySqlCreateTableStatement createTableStatement = (MySqlCreateTableStatement) sqlStatement;
-                    if (genTableService.createTable(createTableStatement.toString()))
-                    {
-                        String tableName = createTableStatement.getTableName().replaceAll("`", "");
-                        tableNames.add(tableName);
-                    }
+                    return AjaxResult.error("仅支持创建表结构（CREATE TABLE），不允许其它类型的 SQL 语句");
                 }
+                MySqlCreateTableStatement createTableStatement = (MySqlCreateTableStatement) sqlStatement;
+                if (genTableService.createTable(createTableStatement.toString()))
+                {
+                    String tableName = createTableStatement.getTableName().replaceAll("`", "");
+                    tableNames.add(tableName);
+                }
+            }
+            if (tableNames.isEmpty())
+            {
+                return AjaxResult.error("未解析到有效的创建表语句");
             }
             List<GenTable> tableList = genTableService.selectDbTableListByNames(tableNames.toArray(new String[tableNames.size()]));
             String operName = SecurityUtils.getUsername();
