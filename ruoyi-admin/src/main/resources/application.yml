@@ -1,4 +1,16 @@
-# 项目相关配置
+# ==========================================================================
+# 公共配置（与环境无关的部分）
+#
+# 环境差异配置见：
+#   application-dev.yml   开发环境（默认激活）
+#   application-prod.yml  生产环境
+#
+# 激活方式（优先级从高到低）：
+#   1) 命令行：java -jar ruoyi-admin.jar --spring.profiles.active=prod
+#   2) 环境变量：SPRING_PROFILES_ACTIVE=prod
+#   3) 默认值：dev
+# ==========================================================================
+
 ruoyi:
   # 名称
   name: RuoYi
@@ -6,17 +18,15 @@ ruoyi:
   version: 3.9.2
   # 版权年份
   copyrightYear: 2026
-  # 文件路径 示例（ Windows配置D:/ruoyi/uploadPath，Linux配置 /home/ruoyi/uploadPath）
-  profile: D:/ruoyi/uploadPath
   # 获取ip地址开关
   addressEnabled: false
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: math
 
-# 开发环境配置
+# 服务配置
 server:
   # 服务器的HTTP端口，默认为8080
-  port: 8080
+  port: ${SERVER_PORT:8080}
   servlet:
     # 应用的访问路径
     context-path: /
@@ -31,28 +41,15 @@ server:
       # Tomcat启动初始化的线程数，默认值10
       min-spare: 100
 
-# 日志配置
-logging:
-  level:
-    com.ruoyi: debug
-    org.springframework: warn
-
-# 用户配置
-user:
-  password:
-    # 密码最大错误次数
-    maxRetryCount: 5
-    # 密码锁定时间（默认10分钟）
-    lockTime: 10
-
 # Spring配置
 spring:
+  # 激活的环境配置
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   # 资源信息
   messages:
     # 国际化资源文件路径
     basename: i18n/messages
-  profiles:
-    active: druid
   # 文件上传
   servlet:
     multipart:
@@ -64,21 +61,17 @@ spring:
     time-zone: GMT+8
     date-format: yyyy-MM-dd HH:mm:ss
   # 服务模块
-  devtools:
-    restart:
-      # 热部署开关
-      enabled: true
   data:
     # redis 配置
     redis:
       # 地址
-      host: localhost
+      host: ${REDIS_HOST:localhost}
       # 端口，默认为6379
-      port: 6379
+      port: ${REDIS_PORT:6379}
       # 数据库索引
-      database: 0
+      database: ${REDIS_DATABASE:0}
       # 密码
-      password:
+      password: ${REDIS_PASSWORD:}
       # 连接超时时间
       timeout: 10s
       lettuce:
@@ -96,8 +89,6 @@ spring:
 token:
   # 令牌自定义标识
   header: Authorization
-  # 令牌密钥
-  secret: abcdefghijklmnopqrstuvwxyz
   # 令牌有效期（默认30分钟）
   expireTime: 30
 
@@ -115,20 +106,6 @@ pagehelper:
   helperDialect: mysql
   supportMethodsArguments: true
   params: count=countSql
-
-# Springdoc配置
-springdoc:
-  api-docs:
-    path: /v3/api-docs
-  swagger-ui:
-    enabled: true
-    path: /swagger-ui.html
-    tags-sorter: alpha
-  group-configs:
-    - group: 'default'
-      display-name: '测试模块'
-      paths-to-match: '/**'
-      packages-to-scan: com.ruoyi.web.controller.tool
 
 # 防盗链配置
 referer:

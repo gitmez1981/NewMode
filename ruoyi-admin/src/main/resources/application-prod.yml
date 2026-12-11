@@ -1,0 +1,123 @@
+# ==========================================================================
+# 生产环境配置
+#
+# 激活：java -jar ruoyi-admin.jar --spring.profiles.active=prod
+#      或 SPRING_PROFILES_ACTIVE=prod
+#
+# 本文件中的下列变量【无默认值】，未注入时应用会启动失败（fail-fast）：
+#   TOKEN_SECRET   令牌签名密钥（Base64 编码，解码后须 >= 32 字节）
+#   DB_PASSWORD    数据库密码
+#   DB_USERNAME    数据库用户名
+#   RUOYI_PROFILE  上传文件根目录（绝对路径）
+#
+# 生成 TOKEN_SECRET（Base64，32 字节）：
+#   powershell -Command "[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))"
+#
+# 与 dev 的主要差异：
+#   - 日志级别 info（dev 为 debug）
+#   - 关闭热部署 devtools
+#   - 关闭 Swagger 接口文档
+#   - 关闭 Druid 监控台
+#   - 关闭 Druid 多语句执行（防堆叠查询注入）
+#   - 数据源连接池按生产规格配置
+# ==========================================================================
+
+ruoyi:
+  # 文件路径（生产环境必须为绝对路径，例如 /home/ruoyi/uploadPath 或 D:/ruoyi/uploadPath）
+  profile: ${RUOYI_PROFILE}
+
+# 日志配置
+logging:
+  level:
+    com.ruoyi: info
+    org.springframework: warn
+
+# Spring配置
+spring:
+  # 生产环境关闭热部署
+  devtools:
+    restart:
+      # 热部署开关
+      enabled: false
+  # 数据源配置
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    druid:
+      # 主库数据源
+      master:
+        url: "${DB_URL:jdbc:mysql://localhost:3306/ry-vue?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8}"
+        username: ${DB_USERNAME}
+        password: ${DB_PASSWORD}
+      # 从库数据源
+      slave:
+        # 从数据源开关/默认关闭
+        enabled: false
+        url: "${DB_SLAVE_URL:}"
+        username: ${DB_SLAVE_USERNAME:}
+        password: ${DB_SLAVE_PASSWORD:}
+      # 初始连接数
+      initialSize: 5
+      # 最小连接池数量
+      minIdle: 10
+      # 最大连接池数量（需 <= Tomcat 最大线程数 / 3，按压测校准）
+      maxActive: 60
+      # 配置获取连接等待超时的时间
+      maxWait: 60000
+      # 配置连接超时时间
+      connectTimeout: 30000
+      # 配置网络超时时间
+      socketTimeout: 60000
+      # 配置间隔多久才进行一次检测，检测需要关闭的空闲连接，单位是毫秒
+      timeBetweenEvictionRunsMillis: 60000
+      # 配置一个连接在池中最小生存的时间，单位是毫秒
+      minEvictableIdleTimeMillis: 300000
+      # 配置一个连接在池中最大生存的时间，单位是毫秒
+      maxEvictableIdleTimeMillis: 900000
+      # 配置检测连接是否有效
+      validationQuery: SELECT 1 FROM DUAL
+      testWhileIdle: true
+      testOnBorrow: false
+      testOnReturn: false
+      webStatFilter:
+        enabled: true
+      statViewServlet:
+        # 生产环境关闭监控台；如需开启，必须同时配置 allow 白名单与强口令
+        enabled: false
+        # 设置白名单，不填则允许所有访问
+        allow: ${DRUID_ALLOW:127.0.0.1}
+        url-pattern: /druid/*
+        # 控制台管理用户名和密码
+        login-username: ${DRUID_USERNAME:ruoyi}
+        login-password: ${DRUID_PASSWORD:123456}
+      filter:
+        stat:
+          enabled: true
+          # 慢SQL记录
+          log-slow-sql: true
+          slow-sql-millis: 500
+          merge-sql: true
+        wall:
+          config:
+            # 生产环境关闭多语句执行，防堆叠查询注入
+            multi-statement-allow: false
+
+# token配置
+token:
+  # 令牌密钥（必填，无默认值；未注入 TOKEN_SECRET 时应用启动失败）
+  secret: ${TOKEN_SECRET}
+
+# Springdoc配置（生产环境关闭接口文档）
+springdoc:
+  api-docs:
+    enabled: false
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: false
+    path: /swagger-ui.html
+    tags-sorter: alpha
+  group-configs:
+    - group: 'default'
+      display-name: '测试模块'
+      paths-to-match: '/**'
+      packages-to-scan: com.ruoyi.web.controller.tool

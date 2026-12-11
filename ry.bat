@@ -33,7 +33,9 @@ PAUSE
 		PAUSE
 	)
 
-start javaw %JVM_OPTS% -jar %AppName%
+rem runtime profile: dev (default) or prod, override with the PROFILE env var
+if "%PROFILE%"=="" set PROFILE=dev
+start javaw %JVM_OPTS% -Dspring.profiles.active=%PROFILE% -jar %AppName%
 
 echo  starting¡­¡­
 echo  Start %AppName% success...

@@ -1,0 +1,112 @@
+# ==========================================================================
+# 开发环境配置
+#
+# 激活：java -jar ruoyi-admin.jar --spring.profiles.active=dev
+#      或 SPRING_PROFILES_ACTIVE=dev（不设置时默认激活 dev）
+#
+# 与 prod 的主要差异：
+#   - 日志级别 debug（prod 为 info）
+#   - 开启热部署 devtools
+#   - 开启 Swagger 接口文档
+#   - 开启 Druid 监控台（仅限本机访问）
+#   - 数据源连接池按开发机规格配置（连接数小）
+# ==========================================================================
+
+ruoyi:
+  # 文件路径（开发环境用相对路径，Windows / Linux 通用）
+  # 上传文件根目录，例如 ./uploadPath
+  profile: ${RUOYI_PROFILE:./uploadPath}
+
+# 日志配置
+logging:
+  level:
+    com.ruoyi: debug
+    org.springframework: warn
+
+# Spring配置
+spring:
+  # 开发环境热部署
+  devtools:
+    restart:
+      # 热部署开关
+      enabled: true
+  # 数据源配置
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    druid:
+      # 主库数据源
+      master:
+        url: "${DB_URL:jdbc:mysql://localhost:3306/ry-vue?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8}"
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:password}
+      # 从库数据源
+      slave:
+        # 从数据源开关/默认关闭
+        enabled: false
+        url: "${DB_SLAVE_URL:}"
+        username: ${DB_SLAVE_USERNAME:}
+        password: ${DB_SLAVE_PASSWORD:}
+      # 初始连接数
+      initialSize: 2
+      # 最小连接池数量
+      minIdle: 2
+      # 最大连接池数量
+      maxActive: 10
+      # 配置获取连接等待超时的时间
+      maxWait: 30000
+      # 配置连接超时时间
+      connectTimeout: 10000
+      # 配置网络超时时间
+      socketTimeout: 30000
+      # 配置间隔多久才进行一次检测，检测需要关闭的空闲连接，单位是毫秒
+      timeBetweenEvictionRunsMillis: 60000
+      # 配置一个连接在池中最小生存的时间，单位是毫秒
+      minEvictableIdleTimeMillis: 300000
+      # 配置一个连接在池中最大生存的时间，单位是毫秒
+      maxEvictableIdleTimeMillis: 900000
+      # 配置检测连接是否有效
+      validationQuery: SELECT 1 FROM DUAL
+      testWhileIdle: true
+      testOnBorrow: false
+      testOnReturn: false
+      webStatFilter:
+        enabled: true
+      statViewServlet:
+        enabled: true
+        # 设置白名单，不填则允许所有访问
+        allow: 127.0.0.1
+        url-pattern: /druid/*
+        # 控制台管理用户名和密码
+        login-username: ${DRUID_USERNAME:ruoyi}
+        login-password: ${DRUID_PASSWORD:123456}
+      filter:
+        stat:
+          enabled: true
+          # 慢SQL记录
+          log-slow-sql: true
+          slow-sql-millis: 1000
+          merge-sql: true
+        wall:
+          config:
+            multi-statement-allow: true
+
+# token配置
+token:
+  # 令牌密钥（仅供开发环境使用，生产环境必须通过 TOKEN_SECRET 注入，见 application-prod.yml）
+  secret: ${TOKEN_SECRET:abcdefghijklmnopqrstuvwxyz}
+
+# Springdoc配置（开发环境开启接口文档）
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    tags-sorter: alpha
+  group-configs:
+    - group: 'default'
+      display-name: '测试模块'
+      paths-to-match: '/**'
+      packages-to-scan: com.ruoyi.web.controller.tool
